@@ -285,6 +285,7 @@ footer { font-size: .78rem; color: var(--texto-3); display: grid; gap: 4px; }
 <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 <script src="datos/comunicaciones.js"></script>
+<script src="datos/ajustes.js"></script>
 <script>
 /* ===================== Configuración ===================== */
 const CONFIG = {
@@ -682,8 +683,25 @@ function dibujarCaminos() {
 window.addEventListener('resize', () => { clearTimeout(dibujarCaminos._t); dibujarCaminos._t = setTimeout(dibujarCaminos, 120); });
 
 /* ===================== Carga de datos ===================== */
+// Completa con datos manuales (datos/ajustes.js) las celdas que la planilla aún no tiene.
+function aplicarAjustes() {
+  const usados = [];
+  for (const a of window.AJUSTES_FCV || []) {
+    const i = MESES.findIndex(m => norm(m) === norm(a.mes));
+    if (i < 0) continue;
+    if (a.indicador === 'web') {
+      D.web[i] = D.web[i] || { fcv: null, oficios: null };
+      for (const k of ['fcv', 'oficios']) if (a[k] != null && D.web[i][k] == null) { D.web[i][k] = a[k]; usados.push(`${MESES[i]}, web ${k === 'fcv' ? 'FCV' : 'Oficios'}: ${a.fuente}`); }
+    } else if (a.indicador === 'menciones' && D.menc[i] == null && a.valor != null) {
+      D.menc[i] = a.valor; usados.push(`${MESES[i]}, menciones: ${a.fuente}`);
+    }
+  }
+  return usados;
+}
+
 function cargar(celdas, origen) {
   D = interpretar(celdas);
+  const manuales = aplicarAjustes();
   BASE = bases();
   IND = construirIndicadores();
   $('baseTxt').textContent = ['fcv', 'oficios'].map(k => BASE[k] ? `base ${k === 'fcv' ? 'FCV' : 'Oficios'}: ${fmtN(BASE[k].v)} en ${BASE[k].mes.toLowerCase()}` : '').filter(Boolean).join('; ');
@@ -691,7 +709,8 @@ function cargar(celdas, origen) {
   const u = Math.max(ultimoMes(), 0);
   $('mes').innerHTML = MESES.slice(0, u + 1).map((m, i) => `<option value="${i}">${m}</option>`).join('');
   $('mes').value = u;
-  $('pie').textContent = `Fuente: ${origen}. Último mes con datos: ${MESES[u]}.`;
+  $('pie').textContent = `Fuente: ${origen}. Último mes con datos: ${MESES[u]}.` + (manuales.length ? ` Datos ingresados a mano, aún no están en la planilla: ${manuales.join(' · ')}.` : '');
+  $('fuente').textContent += manuales.length ? ` + ${manuales.length} dato${manuales.length > 1 ? 's' : ''} manual${manuales.length > 1 ? 'es' : ''} (ver pie de página)` : '';
   render();
 }
 
