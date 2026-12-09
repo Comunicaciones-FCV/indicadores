@@ -30,7 +30,7 @@ Detalle de los gráficos:
 
 ## Cómo actualizarlo cada mes
 
-Opción A — sin programar: abre el tablero, pulsa **Cargar Excel actualizado** (o arrastra el
+Opción A — sin programar: abre el tablero, pulsa **Actualizar datos desde Excel** (o arrastra el
 archivo) y elige el .xlsx descargado desde Drive. El archivo se lee solo en el navegador.
 
 Opción B — dejar la copia actualizada en el repositorio:
