@@ -20,4 +20,8 @@ window.AJUSTES_FCV = [
   // Participación en el Encuentro de Compañeros/as 2026: asistieron 366 de 450 convocados.
   { indicador: 'encuesta', encuesta: 'Encuentro de Compañeros/as (asistencia)', clave: 'participaron', mes: 'Noviembre', valor: 81.3, asistentes: 366, convocados: 450,
     fuente: 'Encuentro de Compañeros/as 2026 (asistieron 366 de 450 convocados)' },
+  // Apariciones en prensa según reporte XAS (chat Prensa FCV).
+  { indicador: 'menciones', mes: 'Septiembre', valor: 3, fuente: 'reporte XAS' },
+  { indicador: 'menciones', mes: 'Octubre', valor: 11, fuente: 'reporte XAS' },
+  { indicador: 'menciones', mes: 'Noviembre', valor: 9, fuente: 'reporte XAS' },
 ];
