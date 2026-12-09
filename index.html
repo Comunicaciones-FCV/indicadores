@@ -529,9 +529,18 @@ function renderLectura(i) {
   const medInt = D.internas.map(x => ({ x, e: estadoInt(i, x) })).filter(y => y.e.val != null);
   if (!medInt.length) L.push('Espíritu institucional: las encuestas internas aún no registran resultados en la planilla.');
   else {
-    const mu = medInt.find(y => y.e.muestra)?.e.muestra;
-    L.push(`Espíritu institucional${mu ? `: en la encuesta interna ${txtMuestra(mu)}` : ''}. De quienes respondieron: ${medInt.map(y => `${y.x.nombre.toLowerCase()} <b>${fmtP(y.e.val)}</b> (meta ${fmtP(y.x.metaPct, 0)})`).join(' · ')}.`);
-    if (mu && mu.respuestas / mu.universo < 0.5) L.push(`La tasa de respuesta (${fmtP(mu.respuestas / mu.universo * 100)}) es baja: los resultados reflejan a quienes respondieron y no necesariamente a toda la fundación.`);
+    // Agrupa los resultados por encuesta: cada una tiene su propia tasa de respuesta.
+    const grupos = new Map();
+    medInt.forEach(y => { const k = y.e.muestra?.encuesta || ''; if (!grupos.has(k)) grupos.set(k, []); grupos.get(k).push(y); });
+    const baja = [];
+    grupos.forEach((ys, k) => {
+      const mu = ys[0].e.muestra;
+      const res = ys.map(y => `${y.x.nombre.toLowerCase()} <b>${fmtP(y.e.val)}</b> (meta ${fmtP(y.x.metaPct, 0)})`).join(' · ');
+      L.push(mu ? `Espíritu institucional — ${k || 'encuesta interna'}: ${txtMuestra(mu)}. De quienes respondieron: ${res}.`
+                : `Espíritu institucional: ${res}.`);
+      if (mu && mu.respuestas / mu.universo < 0.5) baja.push(fmtP(mu.respuestas / mu.universo * 100));
+    });
+    if (baja.length) L.push(`${baja.length > 1 ? 'Las tasas de respuesta' : 'La tasa de respuesta'} (${baja.join(' y ')}) ${baja.length > 1 ? 'son bajas' : 'es baja'}: los resultados reflejan a quienes respondieron y no necesariamente a toda la fundación.`);
   }
   $('lectura').innerHTML = L.map(x => `<li>${x}</li>`).join('');
 }
@@ -707,7 +716,7 @@ function aplicarAjustes() {
       const x = D.internas[j];
       if (x && x.valores[i] == null && a.valor != null) {
         x.valores[i] = a.valor;
-        x.muestra = { ...(x.muestra || {}), [i]: { respuestas: a.respuestas, universo: a.universo } };
+        x.muestra = { ...(x.muestra || {}), [i]: { respuestas: a.respuestas, universo: a.universo, encuesta: a.encuesta } };
         usados.push(`${MESES[i]}, ${x.nombre.toLowerCase()}: ${a.fuente}`);
       }
     } else if (a.indicador === 'menciones' && D.menc[i] == null && a.valor != null) {
