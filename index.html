@@ -425,8 +425,10 @@ function ultimoValor(arr, i) { for (let j = i; j >= 0; j--) if (arr[j] != null) 
 function estadoInt(i, x) {
   const u = ultimoValor(x.valores, i);
   if (!u) return { k: 'pend' };
-  return { k: x.metaPct != null && u.v >= x.metaPct ? 'ok' : 'bajo', val: u.v, mes: u.mes };
+  return { k: x.metaPct != null && u.v >= x.metaPct ? 'ok' : 'bajo', val: u.v, mes: u.mes, muestra: x.muestra?.[u.mes] };
 }
+// "97 de ~450 trabajadores (21,6%)": cuántos respondieron la encuesta que da el valor.
+const txtMuestra = m => m ? `respondieron ${fmtN(m.respuestas)} de ~${fmtN(m.universo)} trabajadores (${fmtP(m.respuestas / m.universo * 100)})` : '';
 const ultimoMes = () => {
   let u = -1;
   MESES.forEach((_, i) => { if (D.web[i] || D.eng[i] || D.menc[i] != null || D.internas.some(x => x.valores[i] != null)) u = i; });
@@ -467,10 +469,12 @@ function construirIndicadores() {
         txt: acum >= anual ? `<b>${fmtN(acum)}</b> acumuladas: meta anual (${anual}) ya cubierta` : `<b>${fmtN(acum)}</b> de ${anual} anuales. Faltan <b>${fmtN(anual - acum)}</b>` };
     }, nombreBrecha: 'Menciones acumuladas' };
   const intInd = (x, j) => ({ id: 'int_' + j, pilar: 'esp', nombre: x.nombre, meta: x.metaPct != null ? `${x.metaPct}%` : x.meta,
-    estado: i => estadoInt(i, x), valor: e => e.val != null ? fmtP(e.val, 0) : '',
+    estado: i => estadoInt(i, x), valor: e => e.val != null ? `${fmtP(e.val)} de quienes respondieron` : '',
     brecha: i => { const e = estadoInt(i, x);
       return { actual: e.val ?? null, desde: x.metaPct, hasta: null, max: 100,
-        txt: e.val == null ? `Meta ${fmtP(x.metaPct, 0)} · sin resultado registrado (${x.periodo.toLowerCase()})` : e.val >= x.metaPct ? `<b>${fmtP(e.val, 0)}</b>: meta cumplida (${fmtP(x.metaPct, 0)})` : `<b>${fmtP(e.val, 0)}</b> → ${fmtP(x.metaPct, 0)}. Faltan <b>${(x.metaPct - e.val).toLocaleString('es-CL')} puntos</b>` }; },
+        txt: e.val == null ? `Meta ${fmtP(x.metaPct, 0)} · sin resultado registrado (${x.periodo.toLowerCase()})` :
+          (e.val >= x.metaPct ? `<b>${fmtP(e.val)}</b> de quienes respondieron: meta cumplida (${fmtP(x.metaPct, 0)})` : `<b>${fmtP(e.val)}</b> de quienes respondieron → ${fmtP(x.metaPct, 0)}. Faltan <b>${(x.metaPct - e.val).toLocaleString('es-CL', { maximumFractionDigits: 1 })} puntos</b>`)
+          + (e.muestra ? `. <span class="muted">${MESES[e.mes]}: ${txtMuestra(e.muestra)}</span>` : '') }; },
     sinMensual: true });
   return [
     ...D.internas.map(intInd),
@@ -522,7 +526,13 @@ function renderLectura(i) {
   if (en.length) L.push(`En redes, <b>${en.join(' y ')}</b> ${en.length > 1 ? 'alcanzan' : 'alcanza'} el engagement esperado.`);
   red.filter(x => x.e.k === 'bajo').forEach(x => L.push(`${x.r.nombre} marca ${fmtP(x.e.val, 2)}, bajo el mínimo esperado de ${fmtP(x.r.min)}.`));
   red.filter(x => x.e.k === 'rev').forEach(x => L.push(`${x.r.nombre} reporta ${fmtP(x.e.val, 0)}: el valor excede el 100% y conviene revisar la fórmula de cálculo antes de informarlo.`));
-  if (!D.internas.some(x => estadoInt(i, x).val != null)) L.push('Espíritu institucional: las encuestas internas aún no registran resultados en la planilla.');
+  const medInt = D.internas.map(x => ({ x, e: estadoInt(i, x) })).filter(y => y.e.val != null);
+  if (!medInt.length) L.push('Espíritu institucional: las encuestas internas aún no registran resultados en la planilla.');
+  else {
+    const mu = medInt.find(y => y.e.muestra)?.e.muestra;
+    L.push(`Espíritu institucional${mu ? `: en la encuesta interna ${txtMuestra(mu)}` : ''}. De quienes respondieron: ${medInt.map(y => `${y.x.nombre.toLowerCase()} <b>${fmtP(y.e.val)}</b> (meta ${fmtP(y.x.metaPct, 0)})`).join(' · ')}.`);
+    if (mu && mu.respuestas / mu.universo < 0.5) L.push(`La tasa de respuesta (${fmtP(mu.respuestas / mu.universo * 100)}) es baja: los resultados reflejan a quienes respondieron y no necesariamente a toda la fundación.`);
+  }
   $('lectura').innerHTML = L.map(x => `<li>${x}</li>`).join('');
 }
 
@@ -692,6 +702,14 @@ function aplicarAjustes() {
     if (a.indicador === 'web') {
       D.web[i] = D.web[i] || { fcv: null, oficios: null };
       for (const k of ['fcv', 'oficios']) if (a[k] != null && D.web[i][k] == null) { D.web[i][k] = a[k]; usados.push(`${MESES[i]}, web ${k === 'fcv' ? 'FCV' : 'Oficios'}: ${a.fuente}`); }
+    } else if (a.indicador === 'encuesta') {
+      const j = ['se informa', 'clara y util', 'participaron', 'satisfaccion'].indexOf(norm(a.clave));
+      const x = D.internas[j];
+      if (x && x.valores[i] == null && a.valor != null) {
+        x.valores[i] = a.valor;
+        x.muestra = { ...(x.muestra || {}), [i]: { respuestas: a.respuestas, universo: a.universo } };
+        usados.push(`${MESES[i]}, ${x.nombre.toLowerCase()}: ${a.fuente}`);
+      }
     } else if (a.indicador === 'menciones' && D.menc[i] == null && a.valor != null) {
       D.menc[i] = a.valor; usados.push(`${MESES[i]}, menciones: ${a.fuente}`);
     }
